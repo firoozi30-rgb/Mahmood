@@ -25,9 +25,13 @@ jobs:
             keytool -importkeystore -srckeystore "$HOME/.android/debug.keystore" -srcstoretype PKCS12 -srcstorepass MahmoodBuild2026 -srcalias mahmood -destkeystore "$RUNNER_TEMP/stable-debug.jks" -deststoretype JKS -deststorepass android -destkeypass android -destalias androiddebugkey -noprompt
             mv "$RUNNER_TEMP/stable-debug.jks" "$HOME/.android/debug.keystore"
           else
-            echo "::warning::Temporary debug signature; updates may not install."
+            echo "::error::Missing persistent signing key."
+            exit 1
           fi
       - run: gradle :app:assembleDebug --no-daemon
+      - name: Verify APK certificate
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/debug/app-debug.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Mahmood-APK
