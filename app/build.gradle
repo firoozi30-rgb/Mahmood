@@ -1,2 +1,2 @@
 plugins { id 'com.android.application' }
-android { namespace 'ir.building.mahmood'; compileSdk 35; defaultConfig { applicationId 'ir.building.mahmood'; minSdk 26; targetSdk 35; versionCode 3; versionName '1.2' } }
+android { namespace 'ir.building.mahmood'; compileSdk 35; defaultConfig { applicationId 'ir.building.mahmood'; minSdk 26; targetSdk 35; versionCode 4; versionName '1.3' } }
