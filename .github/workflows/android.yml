@@ -15,6 +15,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Prepare persistent signing key
+        env:
+          SIGNING_KEY: ${{ secrets.MAHMOOD_SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            mkdir -p "$HOME/.android"
+            printf '%s' "$SIGNING_KEY" | base64 -d > "$HOME/.android/debug.keystore"
+            keytool -importkeystore -srckeystore "$HOME/.android/debug.keystore" -srcstoretype PKCS12 -srcstorepass MahmoodBuild2026 -srcalias mahmood -destkeystore "$RUNNER_TEMP/stable-debug.jks" -deststoretype JKS -deststorepass android -destkeypass android -destalias androiddebugkey -noprompt
+            mv "$RUNNER_TEMP/stable-debug.jks" "$HOME/.android/debug.keystore"
+          else
+            echo "::warning::Temporary debug signature; updates may not install."
+          fi
       - run: gradle :app:assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
