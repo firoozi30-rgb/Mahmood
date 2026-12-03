@@ -1,8 +1,8 @@
 package ir.building.mahmood;
-import android.app.*;import android.os.*;import android.content.*;import android.database.*;import android.database.sqlite.*;import android.widget.*;import android.view.*;import android.graphics.Color;import android.text.InputType;import android.icu.util.PersianCalendar;import java.util.Locale;
+import android.app.*;import android.os.*;import android.content.*;import android.database.*;import android.database.sqlite.*;import android.widget.*;import android.view.*;import android.graphics.Color;import android.text.InputType;import android.icu.util.Calendar;import android.icu.util.ULocale;import java.util.Locale;
 public class MainActivity extends Activity {
  SQLiteDatabase db; LinearLayout root; String month; int green=0xff176b58;
- public void onCreate(Bundle b){super.onCreate(b);db=openOrCreateDatabase("building.db",0,null);db.execSQL("CREATE TABLE IF NOT EXISTS tx(id INTEGER PRIMARY KEY, kind INTEGER, unit INTEGER, amount INTEGER, month TEXT, note TEXT)");db.execSQL("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v INTEGER)");db.execSQL("INSERT OR IGNORE INTO settings VALUES('units',6),('fee',500000),('opening',0)");PersianCalendar c=new PersianCalendar();month=String.format(Locale.US,"%04d/%02d",c.get(1),c.get(2)+1);home();}
+ public void onCreate(Bundle b){super.onCreate(b);db=openOrCreateDatabase("building.db",0,null);db.execSQL("CREATE TABLE IF NOT EXISTS tx(id INTEGER PRIMARY KEY, kind INTEGER, unit INTEGER, amount INTEGER, month TEXT, note TEXT)");db.execSQL("CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY,v INTEGER)");db.execSQL("INSERT OR IGNORE INTO settings VALUES('units',6),('fee',500000),('opening',0)");Calendar c=Calendar.getInstance(new ULocale("fa_IR@calendar=persian"));month=String.format(Locale.US,"%04d/%02d",c.get(1),c.get(2)+1);home();}
  long val(String sql,String...args){try(Cursor c=db.rawQuery(sql,args)){return c.moveToFirst()?c.getLong(0):0;}}
  long setting(String k){return val("SELECT v FROM settings WHERE k=?",k);}
  String money(long n){return String.format(Locale.US,"%,d",n)+" تومان";}
