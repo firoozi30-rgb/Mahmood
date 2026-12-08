@@ -6,17 +6,130 @@ public class MainActivity extends Activity {
  long val(String sql,String...args){try(Cursor c=db.rawQuery(sql,args)){return c.moveToFirst()?c.getLong(0):0;}}
  long setting(String k){return val("SELECT v FROM settings WHERE k=?",k);}
  String money(long n){return String.format(Locale.US,"%,d",n)+" تومان";}
- void page(String title){ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setPadding(24,28,24,28);root.setBackgroundColor(0xfff2f6f5);s.addView(root);setContentView(s);label(title,26);}
+ void page(String title){ScrollView s=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setPadding(dp(16),dp(12),dp(16),dp(16));root.setBackgroundColor(0xfff2f6f5);s.setBackgroundColor(0xfff2f6f5);s.addView(root);setContentView(s);if(android.os.Build.VERSION.SDK_INT>=35){s.setOnApplyWindowInsetsListener((v,insets)->{android.graphics.Insets bars=insets.getInsets(android.view.WindowInsets.Type.systemBars()|android.view.WindowInsets.Type.displayCutout());v.setPadding(bars.left,bars.top,bars.right,bars.bottom);return insets;});s.requestApplyInsets();}label(title,26);}
  void label(String t,int size){TextView v=new TextView(this);v.setText(t);v.setTextSize(size);v.setTextColor(0xff183c34);v.setPadding(8,14,8,14);root.addView(v);}
  void button(String t,Runnable r){Button b=new Button(this);b.setText(t);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(green));root.addView(b);b.setOnClickListener(v->r.run());}
  EditText field(LinearLayout l,String hint,String value,boolean numeric){EditText e=new EditText(this);e.setHint(hint);e.setText(value);if(numeric)e.setInputType(InputType.TYPE_CLASS_NUMBER);l.addView(e);return e;}
  long number(EditText e){String s=e.getText().toString().trim();StringBuilder b=new StringBuilder();for(char c:s.toCharArray()){int d=Character.digit(c,10);if(d<0)throw new IllegalArgumentException();b.append(d);}return Long.parseLong(b.toString());}
- void home(){page("مدیریت هوشمند ساختمان");ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.building_icon);root.addView(logo,new LinearLayout.LayoutParams(-1,160));label("ماه گزارش: "+month,18);long income=val("SELECT COALESCE(SUM(amount),0) FROM tx WHERE kind=1 AND month=?",month),expense=val("SELECT COALESCE(SUM(amount),0) FROM tx WHERE kind=0 AND month=?",month);label("موجودی صندوق: "+money(setting("opening")+val("SELECT COALESCE(SUM(CASE WHEN kind=1 THEN amount ELSE -amount END),0) FROM tx")),24);label("دریافتی ماه: "+money(income)+"\nهزینه ماه: "+money(expense),18);label("مطالبات وصول نشده: "+money(val("SELECT COALESCE(SUM(amount-paid),0) FROM debts")),18);button("ثبت موجودی قبلی حساب",()->openingBalance());button("مدیریت بدهکاران",()->debts());button("ثبت شارژ واحد",()->entry(1));button("ثبت هزینه",()->entry(0));button("وضعیت واحدها",()->units());button("مدیریت واحدها و ساکنان",()->residentList());button("ریز تراکنش‌ها",()->history());button("تغییر ماه گزارش",()->{EditText e=new EditText(this);e.setText(month);new AlertDialog.Builder(this).setTitle("سال/ماه شمسی").setView(e).setPositiveButton("تأیید",(d,w)->{String m=e.getText().toString();if(m.matches("[0-9]{4}/(0[1-9]|1[0-2])")){month=m;home();}else toast("نمونه صحیح: 1405/09");}).setNegativeButton("لغو",null).show();});button("پشتیبان‌گیری و بازیابی",()->{try{backupPage();}catch(Exception e){toast("خطای صفحه پشتیبان: "+e.getClass().getSimpleName());}});button("تنظیمات",()->settings());button("اشتراک گزارش ماهانه",()->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,"گزارش "+month+"\nدریافتی: "+money(income)+"\nهزینه: "+money(expense));startActivity(Intent.createChooser(i,"ارسال گزارش"));});button("خروج از برنامه",()->new AlertDialog.Builder(this).setTitle("خروج").setMessage("از برنامه خارج می‌شوید؟").setPositiveButton("خروج",(d,w)->finishAndRemoveTask()).setNegativeButton("لغو",null).show());}
+ final int ink=0xff183c34, muted=0xff526764, blue=0xff2366a0, red=0xffb54c43;
+ int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
+ android.graphics.drawable.GradientDrawable bg(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
+ LinearLayout panel(LinearLayout parent){LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(dp(14),dp(10),dp(14),dp(10));box.setBackground(bg(Color.WHITE,14));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));parent.addView(box,lp);return box;}
+ TextView caption(LinearLayout parent,String text,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(text);v.setTextSize(size);v.setTextColor(color);v.setPadding(0,dp(4),0,dp(4));if(bold)v.setTypeface(null,android.graphics.Typeface.BOLD);parent.addView(v);return v;}
+ void section(String text){caption(root,text,20,ink,true);}
+ void metric(LinearLayout parent,String name,long amount,int color){LinearLayout box=panel(parent);caption(box,name,14,muted,false);caption(box,money(amount),22,color,true);}
+ void action(LinearLayout parent,String title,int color,Runnable r){Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));parent.addView(b,new LinearLayout.LayoutParams(-1,-2));b.setOnClickListener(v->r.run());}
+ long amount(String where,String[] args){return val("SELECT COALESCE(SUM(amount),0) FROM tx WHERE "+where,args);}
+ String charge="kind=1 AND unit>0", received="kind=1 AND (unit IS NULL OR unit<=0)";
+ void home(){
+  page("مدیریت هوشمند ساختمان");
+  ImageView logo=new ImageView(this);logo.setImageResource(R.drawable.building_icon);root.addView(logo,new LinearLayout.LayoutParams(-1,dp(78)));
+  caption(root,"ماه گزارش: "+month,16,muted,true);
+  long charges=amount(charge+" AND month=?",new String[]{month}),other=amount(received+" AND month=?",new String[]{month}),expense=amount("kind=0 AND month=?",new String[]{month});
+  metric(root,"موجودی صندوق • کل دوره",setting("opening")+val("SELECT COALESCE(SUM(CASE WHEN kind=1 THEN amount ELSE -amount END),0) FROM tx"),green);
+  metric(root,"شارژ دریافتی واحدها • این ماه",charges,green);
+  metric(root,"سایر دریافتی‌ها / وصول بدهی • این ماه",other,blue);
+  metric(root,"هزینه‌های پرداخت‌شده • این ماه",expense,red);
+  metric(root,"مطالبات وصول‌نشده • کل دوره",val("SELECT COALESCE(SUM(amount-paid),0) FROM debts"),red);
+  section("ثبت و مدیریت عملیات");
+  button("ثبت شارژ واحد",()->entry(1));
+  button("ثبت هزینه جدید",()->entry(0));
+  button("مدیریت و ویرایش هزینه‌ها",()->openHistory(2));
+  button("مدیریت بدهکاران و وصول بدهی",()->debts());
+  button("ثبت موجودی قبلی حساب",()->openingBalance());
+  section("واحدها و ساکنان");
+  button("وضعیت شارژ واحدها",()->units());
+  button("مدیریت واحدها و ساکنان",()->residentList());
+  section("تنظیمات و پشتیبانی");
+  button("تغییر ماه گزارش",()->{EditText e=new EditText(this);e.setText(month);new AlertDialog.Builder(this).setTitle("سال/ماه شمسی").setView(e).setPositiveButton("تأیید",(d,w)->{String m=digits(e.getText().toString());if(validMonth(m)){month=m;home();}else toast("نمونه صحیح: 1405/09");}).setNegativeButton("لغو",null).show();});
+  button("پشتیبان‌گیری و بازیابی",()->{try{backupPage();}catch(Exception e){toast("خطای صفحه پشتیبان: "+e.getClass().getSimpleName());}});
+  button("تنظیمات",()->settings());
+  section("گزارش‌ها و اینفوگرافیک");
+  infographic(root,charges,other,expense);
+  button("گزارش تصویری و تحلیل مالی",()->reports());
+  button("ریز تراکنش‌ها و فیلتر ماه‌ها",()->openHistory(0));
+  button("اشتراک گزارش ماهانه",()->{Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");i.putExtra(Intent.EXTRA_TEXT,"گزارش "+month+"\nشارژ واحدها: "+money(charges)+"\nسایر دریافتی‌ها: "+money(other)+"\nجمع دریافتی: "+money(charges+other)+"\nهزینه: "+money(expense)+"\nخالص ماه: "+money(charges+other-expense));startActivity(Intent.createChooser(i,"ارسال گزارش"));});
+  button("خروج از برنامه",()->new AlertDialog.Builder(this).setTitle("خروج").setMessage("از برنامه خارج می‌شوید؟").setPositiveButton("خروج",(d,w)->finishAndRemoveTask()).setNegativeButton("لغو",null).show());
+ }
+ boolean validMonth(String m){return m.matches("[0-9]{4}/(0[1-9]|1[0-2])");}
+ void bar(LinearLayout parent,String title,long value,long max,int color){
+  caption(parent,title+" • "+money(value),14,ink,false);
+  LinearLayout track=new LinearLayout(this);track.setOrientation(0);track.setBackground(bg(0xffe6eeed,5));
+  parent.addView(track,new LinearLayout.LayoutParams(-1,dp(12)));
+  if(value>0&&max>0){float ratio=(float)Math.min(1d,(double)value/max);View fill=new View(this);fill.setBackground(bg(color,5));track.addView(fill,new LinearLayout.LayoutParams(0,-1,ratio));if(ratio<1)track.addView(new View(this),new LinearLayout.LayoutParams(0,-1,1-ratio));}
+ }
+ void infographic(LinearLayout parent,long charges,long other,long expenses){
+  LinearLayout card=panel(parent);caption(card,"جریان مالی",18,ink,true);
+  long max=Math.max(1,Math.max(charges,Math.max(other,expenses)));
+  bar(card,"شارژ واحدها",charges,max,green);bar(card,"سایر دریافتی‌ها",other,max,blue);bar(card,"هزینه‌ها",expenses,max,red);
+  caption(card,"جمع دریافتی (شارژ + سایر): "+money(charges+other),16,ink,true);
+  long net=charges+other-expenses;caption(card,"خالص دوره: "+money(net),17,net<0?red:green,true);
+ }
+ void reports(){
+  page("گزارش تصویری مالی");
+  caption(root,"ماه انتخابی: "+month,16,muted,true);
+  String[] ar={month};infographic(root,amount(charge+" AND month=?",ar),amount(received+" AND month=?",ar),amount("kind=0 AND month=?",ar));
+  section("تفکیک هزینه‌های ماه");
+  java.util.LinkedHashMap<String,Long> groups=new java.util.LinkedHashMap<>();long total=0;
+  try(Cursor c=db.rawQuery("SELECT note,amount FROM tx WHERE kind=0 AND month=?",ar)){while(c.moveToNext()){String note=c.getString(0);String cat=note==null?"متفرقه":note.split(" - ",2)[0].trim();if(cat.isEmpty())cat="متفرقه";long v=c.getLong(1);groups.put(cat,groups.containsKey(cat)?groups.get(cat)+v:v);total+=v;}}
+  LinearLayout card=panel(root);if(groups.isEmpty())caption(card,"هزینه‌ای برای این ماه ثبت نشده است.",15,muted,false);
+  java.util.ArrayList<java.util.Map.Entry<String,Long>> list=new java.util.ArrayList<>(groups.entrySet());list.sort((a,b)->Long.compare(b.getValue(),a.getValue()));for(java.util.Map.Entry<String,Long> g:list)bar(card,g.getKey()+" ("+String.format(Locale.US,"%.0f",100d*g.getValue()/Math.max(1,total))+"٪)",g.getValue(),total,red);
+  section("روند دریافت و هزینه • همه ماه‌ها");
+  java.util.ArrayList<String> months=new java.util.ArrayList<>();java.util.ArrayList<long[]> rows=new java.util.ArrayList<>();long max=1;
+  try(Cursor c=db.rawQuery("SELECT month,SUM(CASE WHEN kind=1 AND unit>0 THEN amount ELSE 0 END),SUM(CASE WHEN kind=1 AND (unit IS NULL OR unit<=0) THEN amount ELSE 0 END),SUM(CASE WHEN kind=0 THEN amount ELSE 0 END) FROM tx GROUP BY month ORDER BY month DESC",null)){while(c.moveToNext()){months.add(c.getString(0));long[] row={c.getLong(1),c.getLong(2),c.getLong(3)};rows.add(row);max=Math.max(max,Math.max(row[0]+row[1],row[2]));}}
+  if(rows.isEmpty())caption(root,"هنوز تراکنشی ثبت نشده است.",15,muted,false);
+  for(int j=0;j<rows.size();j++){LinearLayout box=panel(root);caption(box,months.get(j),17,ink,true);long[] row=rows.get(j);bar(box,"شارژ",row[0],max,green);bar(box,"سایر دریافتی‌ها",row[1],max,blue);bar(box,"هزینه",row[2],max,red);}
+  button("ریز تراکنش‌ها",()->openHistory(0));button("بازگشت",()->home());
+ }
  void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
- void entry(int kind){pendingImage=null;page(kind==1?"ثبت شارژ":"ثبت هزینه");Spinner sp=new Spinner(this);String[] options;if(kind==1){options=new String[(int)setting("units")];for(int i=0;i<options.length;i++)options[i]="واحد "+(i+1);}else options=new String[]{"سرویس آسانسور","قبض آب","قبض برق","قبض گاز","نظافت","مواد شوینده","تعمیر جک پارکینگ","آیفون","دوربین مداربسته","تعمیر آسانسور","متفرقه"};sp.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,options));root.addView(sp);EditText a=field(root,"مبلغ به تومان",kind==1?""+setting("fee"):"",true),m=field(root,"ماه شمسی",month,false),n=field(root,"شرح / تاریخ / شماره رسید","",false);if(kind==0){receiptStatus=new TextView(this);root.addView(receiptStatus);button("افزودن تصویر رسید",()->pickReceipt());}button("ذخیره",()->{try{long amount=number(a);String mo=m.getText().toString();if(amount<=0||amount>1000000000000L||!mo.matches("[0-9]{4}/(0[1-9]|1[0-2])"))throw new IllegalArgumentException();db.beginTransaction();try{ContentValues v=new ContentValues();v.put("kind",kind);v.put("unit",kind==1?sp.getSelectedItemPosition()+1:0);v.put("amount",amount);v.put("month",mo);v.put("note",(kind==0?sp.getSelectedItem()+" - ":"")+n.getText());long id=db.insertOrThrow("tx",null,v);if(kind==0&&pendingImage!=null)db.execSQL("INSERT INTO receipts(txid,image) VALUES(?,?)",new Object[]{id,pendingImage});db.setTransactionSuccessful();}finally{db.endTransaction();}pendingImage=null;home();}catch(Exception ex){toast("مبلغ یا ماه نامعتبر است");}});button("بازگشت",()->home());}
+ final String[] expenseTypes={"سرویس آسانسور","قبض آب","قبض برق","قبض گاز","نظافت","مواد شوینده","تعمیر جک پارکینگ","آیفون","دوربین مداربسته","تعمیر آسانسور","متفرقه"};
+ void entry(int kind){entryForm(kind,0);}
+ void editExpense(long id){entryForm(0,id);}
+ void entryForm(int kind,long id){
+  pendingImage=null;receiptStatus=null;boolean editing=id!=0;String oldAmount=kind==1?""+setting("fee"):"",oldMonth=month,oldNote="";int oldCategory=0;boolean existingReceipt=false;
+  java.util.ArrayList<String> categories=new java.util.ArrayList<>(java.util.Arrays.asList(expenseTypes));
+  if(editing){try(Cursor c=db.rawQuery("SELECT amount,month,note FROM tx WHERE id=? AND kind=0",new String[]{""+id})){if(!c.moveToFirst()){toast("هزینه یافت نشد");history();return;}oldAmount=""+c.getLong(0);oldMonth=c.getString(1);String note=c.getString(2);if(note!=null){String[] parts=note.split(" - ",2);if(parts.length==2){oldCategory=categories.indexOf(parts[0]);if(oldCategory<0){categories.add(parts[0]);oldCategory=categories.size()-1;}oldNote=parts[1];}else{oldCategory=categories.indexOf(note);if(oldCategory<0){oldCategory=categories.indexOf("متفرقه");oldNote=note;}}}}existingReceipt=val("SELECT COUNT(*) FROM receipts WHERE txid=?",""+id)>0;}
+  page(editing?"ویرایش هزینه":kind==1?"ثبت شارژ":"ثبت هزینه");Spinner sp=new Spinner(this);String[] options;if(kind==1){options=new String[(int)setting("units")];for(int i=0;i<options.length;i++)options[i]="واحد "+(i+1);}else options=categories.toArray(new String[0]);sp.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,options));caption(root,kind==1?"واحد":"دسته هزینه",14,muted,true);root.addView(sp);sp.setSelection(oldCategory);
+  caption(root,"مبلغ (تومان)",14,muted,true);EditText a=field(root,"مبلغ به تومان",oldAmount,true);
+  caption(root,"ماه شمسی",14,muted,true);EditText m=field(root,"ماه شمسی",oldMonth,false);
+  caption(root,"شرح / تاریخ / شماره رسید",14,muted,true);EditText n=field(root,"شرح / تاریخ / شماره رسید",oldNote,false);
+  if(kind==0){receiptStatus=new TextView(this);receiptStatus.setText(existingReceipt?"تصویر قبلی محفوظ است":"بدون تصویر رسید");root.addView(receiptStatus);if(existingReceipt)button("مشاهده تصویر فعلی",()->showReceipt(id));button(existingReceipt?"تعویض تصویر رسید":"افزودن تصویر رسید",()->pickReceipt());}
+  button(editing?"ذخیره تغییرات":"ذخیره",()->{try{long value=number(a);String mo=digits(m.getText().toString());if(value<=0||value>1000000000000L||!validMonth(mo))throw new IllegalArgumentException();db.beginTransaction();try{ContentValues v=new ContentValues();v.put("kind",kind);v.put("unit",kind==1?sp.getSelectedItemPosition()+1:0);v.put("amount",value);v.put("month",mo);v.put("note",(kind==0?sp.getSelectedItem()+" - ":"")+n.getText());long savedId;if(editing){if(db.update("tx",v,"id=? AND kind=0",new String[]{""+id})!=1)throw new IllegalStateException();savedId=id;}else savedId=db.insertOrThrow("tx",null,v);if(kind==0&&pendingImage!=null){if(editing)db.delete("receipts","txid=?",new String[]{""+savedId});db.execSQL("INSERT INTO receipts(txid,image) VALUES(?,?)",new Object[]{savedId,pendingImage});}db.setTransactionSuccessful();}finally{db.endTransaction();}pendingImage=null;receiptStatus=null;if(editing){toast("هزینه ویرایش شد");history();}else home();}catch(Exception ex){toast("ذخیره انجام نشد؛ مبلغ و ماه را بررسی کنید");}});
+  button("بازگشت",()->{pendingImage=null;receiptStatus=null;if(editing)history();else home();});
+ }
  void units(){page("وضعیت شارژ "+month);for(int i=1;i<=setting("units");i++){long paid=val("SELECT COALESCE(SUM(amount),0) FROM tx WHERE kind=1 AND month=? AND unit=?",month,""+i);long diff=setting("fee")-paid;label("واحد "+i+" | پرداخت: "+money(paid)+"\n"+(diff>0?"بدهی: "+money(diff):diff<0?"مازاد پرداخت: "+money(-diff):"تسویه"),18);}button("بازگشت",()->home());}
- String historyFrom="",historyTo="";
- void history(){page("ریز تمام تراکنش‌ها");EditText from=field(root,"از سال/ماه (مثال 1405/01)",historyFrom,false),to=field(root,"تا سال/ماه (مثال 1405/12)",historyTo,false);button("اعمال بازه",()->{String f=digits(from.getText().toString()),t=digits(to.getText().toString());if((!f.isEmpty()&&!f.matches("[0-9]{4}/(0[1-9]|1[0-2])"))||(!t.isEmpty()&&!t.matches("[0-9]{4}/(0[1-9]|1[0-2])"))||(!f.isEmpty()&&!t.isEmpty()&&f.compareTo(t)>0)){toast("بازه نامعتبر");return;}historyFrom=f;historyTo=t;history();});button("نمایش همه ماه‌ها",()->{historyFrom="";historyTo="";history();});String where=" WHERE month>=? AND month<=?";String[] args={historyFrom.isEmpty()?"0000/01":historyFrom,historyTo.isEmpty()?"9999/12":historyTo};label("جمع دریافتی: "+money(val("SELECT COALESCE(SUM(amount),0) FROM tx"+where+" AND kind=1",args))+"\nجمع هزینه: "+money(val("SELECT COALESCE(SUM(amount),0) FROM tx"+where+" AND kind=0",args)),18);try(Cursor c=db.rawQuery("SELECT id,kind,unit,amount,note,month FROM tx"+where+" ORDER BY month DESC,id DESC",args)){while(c.moveToNext()){long id=c.getLong(0);label((c.getInt(1)==1?"شارژ واحد "+c.getInt(2):"هزینه")+" | "+money(c.getLong(3))+"\nماه: "+c.getString(5)+"\n"+c.getString(4),17);if(val("SELECT COUNT(*) FROM receipts WHERE txid=?",""+id)>0)button("مشاهده تصویر رسید",()->showReceipt(id));if(c.getString(4)!=null&&c.getString(4).startsWith("وصول بدهی #"))continue;button("حذف تراکنش",()->new AlertDialog.Builder(this).setMessage("تراکنش حذف شود؟").setPositiveButton("حذف",(d,w)->{db.beginTransaction();try{db.delete("receipts","txid=?",new String[]{""+id});db.delete("tx","id=?",new String[]{""+id});db.setTransactionSuccessful();}finally{db.endTransaction();}history();}).setNegativeButton("لغو",null).show());}}button("بازگشت",()->home());}
+ String historyFrom="",historyTo="";int historyFilter=0;
+ void openHistory(int filter){historyFilter=filter;historyFrom="";historyTo="";history();}
+ void history(){
+  page(historyFilter==2?"مدیریت هزینه‌ها":"ریز تراکنش‌ها");
+  caption(root,"بازه گزارش (خالی = بدون محدودیت)",15,muted,true);
+  EditText from=field(root,"از سال/ماه (مثال 1405/01)",historyFrom,false),to=field(root,"تا سال/ماه (مثال 1405/12)",historyTo,false);
+  button("اعمال بازه",()->{String f=digits(from.getText().toString()),t=digits(to.getText().toString());if((!f.isEmpty()&&!validMonth(f))||(!t.isEmpty()&&!validMonth(t))||(!f.isEmpty()&&!t.isEmpty()&&f.compareTo(t)>0)){toast("بازه نامعتبر");return;}historyFrom=f;historyTo=t;history();});
+  button("نمایش همه ماه‌ها",()->{historyFrom="";historyTo="";history();});
+  String[] args={historyFrom.isEmpty()?"0000/01":historyFrom,historyTo.isEmpty()?"9999/12":historyTo};String range="month>=? AND month<=?";
+  long charges=amount(range+" AND "+charge,args),other=amount(range+" AND "+received,args),cost=amount(range+" AND kind=0",args);
+  metric(root,"شارژ دریافتی واحدها",charges,green);metric(root,"سایر دریافتی‌ها / وصول بدهی",other,blue);metric(root,"هزینه‌های پرداخت‌شده",cost,red);
+  caption(root,"جمع کل دریافتی: "+money(charges+other),16,ink,true);
+  caption(root,"نمایش به تفکیک نوع تراکنش",15,muted,true);
+  String[] types={"همه تراکنش‌ها","شارژ واحدها","هزینه‌ها","سایر دریافتی‌ها"};Spinner filter=new Spinner(this);filter.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,types));root.addView(filter);filter.setSelection(historyFilter);filter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onItemSelected(AdapterView<?> p,View v,int pos,long id){if(pos!=historyFilter){historyFilter=pos;history();}}public void onNothingSelected(AdapterView<?> p){}});
+  if(historyFilter==0||historyFilter==1)historyGroup("شارژ واحدها",charge,range,args,green);
+  if(historyFilter==0||historyFilter==3)historyGroup("سایر دریافتی‌ها / وصول بدهی",received,range,args,blue);
+  if(historyFilter==0||historyFilter==2)historyGroup("هزینه‌ها","kind=0",range,args,red);
+  section("گزارش تصویری بازه انتخابی");infographic(root,charges,other,cost);
+  button("بازگشت",()->home());
+ }
+ void historyGroup(String title,String type,String range,String[] args,int color){
+  section(title);String lastMonth="";boolean any=false;
+  try(Cursor c=db.rawQuery("SELECT id,kind,unit,amount,note,month FROM tx WHERE "+range+" AND "+type+" ORDER BY month DESC,unit ASC,id DESC",args)){while(c.moveToNext()){
+   any=true;long id=c.getLong(0);int kind=c.getInt(1),unit=c.getInt(2);String note=c.getString(4),mo=c.getString(5);
+   if(!java.util.Objects.equals(mo,lastMonth)){caption(root,"ماه "+mo,16,muted,true);lastMonth=mo;}
+   LinearLayout box=panel(root);caption(box,kind==0?"هزینه":unit>0?"شارژ واحد "+unit:"دریافتی / وصول بدهی",15,muted,true);caption(box,money(c.getLong(3)),21,color,true);if(note!=null&&!note.trim().isEmpty())caption(box,note,15,ink,false);
+   if(val("SELECT COUNT(*) FROM receipts WHERE txid=?",""+id)>0)action(box,"مشاهده تصویر رسید",blue,()->showReceipt(id));
+   if(kind==0)action(box,"ویرایش هزینه",green,()->editExpense(id));
+   if(note!=null&&note.startsWith("وصول بدهی #"))continue;
+   Button remove=new Button(this);remove.setText("حذف تراکنش");remove.setTextColor(red);remove.setAllCaps(false);box.addView(remove);remove.setOnClickListener(v->new AlertDialog.Builder(this).setMessage("تراکنش حذف شود؟").setPositiveButton("حذف",(d,w)->{db.beginTransaction();try{db.delete("receipts","txid=?",new String[]{""+id});db.delete("tx","id=?",new String[]{""+id});db.setTransactionSuccessful();}finally{db.endTransaction();}history();}).setNegativeButton("لغو",null).show());
+  }}if(!any)caption(root,"تراکنشی در این بازه ثبت نشده است.",15,muted,false);
+ }
  void settings(){page("تنظیمات");EditText u=field(root,"تعداد واحد",""+setting("units"),true),f=field(root,"شارژ ماهانه",""+setting("fee"),true),o=field(root,"موجودی اولیه",""+setting("opening"),true);button("ذخیره",()->{try{long units=number(u),fee=number(f),opening=number(o);if(units<1||units>200||fee>1000000000000L||opening>1000000000000L)throw new IllegalArgumentException();db.beginTransaction();try{db.execSQL("UPDATE settings SET v=? WHERE k='units'",new Object[]{units});db.execSQL("UPDATE settings SET v=? WHERE k='fee'",new Object[]{fee});db.execSQL("UPDATE settings SET v=? WHERE k='opening'",new Object[]{opening});db.setTransactionSuccessful();}finally{db.endTransaction();}home();}catch(Exception e){toast("مقادیر نامعتبر");}});button("بازگشت",()->home());}
 
  String[] keys={"owner","ownerPhone","resident","phone","arrival","departure","contract","people","floor","parking","storage","notes"};
